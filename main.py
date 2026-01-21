@@ -1,10 +1,8 @@
-import json
 import time
 import pyotp
 import argparse
-from decode_qr  import decode_and_store, load_existing_accounts
-
-SECRET_PATH="~/.config/totp"
+import otp_manager
+import qr_decoder
 def parse_args():
     parser = argparse.ArgumentParser(prog="totp")
 
@@ -21,16 +19,19 @@ def parse_args():
     return parser.parse_args()
 
 def show_totp():
-    data = load_existing_accounts()
+    data = otp_manager.load_accounts()
     if not data:
         print("no data")
         return
 
     for acc in data:
+        algorithm = acc.get("algorithm", "SHA1").lower()
+        digits = acc.get("digits", 6)
+
         totp = pyotp.TOTP(
             acc["secret"],
-            digits=acc["digits"],
-            digest="sha1"
+            digits=digits,
+            digest=algorithm
         )
 
         code = totp.now()
@@ -38,7 +39,7 @@ def show_totp():
 
         print(f"{acc['issuer']} ({acc['name']})")
         print(f"  OTP: {code}  (残り {remaining}s)")
-        print()
+#         print()
 
 def main():
     args = parse_args()
@@ -46,7 +47,12 @@ def main():
     if args.decode:
         if not args.qr:
             raise SystemExit("-d requires -q")
-        decode_and_store(args.qr)
+        try:
+            new_accounts = qr_decoder.decode_qr(args.qr)
+            added_count = otp_manager.add_new_accounts(new_accounts)
+            print(f"\n追加完了: {added_count} 件")
+        except (FileNotFoundError, ValueError) as e:
+            raise SystemExit(f"エラー: {e}")
     else:
         show_totp()
 
